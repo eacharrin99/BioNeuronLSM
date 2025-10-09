@@ -12,7 +12,7 @@ class Input_image:
         self.num_pixels = 28 * 28
         self.I = np.zeros(self.network.num_neurons)
         self.prob_connection = prob_connection
-        self.r_max = 50.0 #Hz
+        self.r_max = 63.75 #Hz
         self.projection = np.random.rand(self.num_neurons, self.num_pixels) * 0.1
 
         self.W = np.zeros((self.network.num_neurons, self.num_neurons))

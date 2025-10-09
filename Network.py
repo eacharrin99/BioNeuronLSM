@@ -9,8 +9,8 @@ import time
 from torch.utils.data import Dataset, DataLoader
 from torchvision import datasets
 from torchvision.transforms import ToTensor
-import ssl 
-ssl._create_default_https_context = ssl._create_unverified_context
+#import ssl 
+#ssl._create_default_https_context = ssl._create_unverified_context
 
 """
 TO DO:
@@ -54,7 +54,7 @@ class Network:
                 prob = self.network_dict[neuron_i].connection_prob
                 if (neuron_i != neuron_j) & (np.random.random() < prob):
                     connections[neuron_j] = {"neuron": self.network_dict[neuron_j],
-                                             "w": 1}#np.random.random() * 2} #could we allow for inhibition? (negative)
+                                             "w": np.random.random() * 0.4} #could we allow for inhibition? (negative)
                 ephaptic_coupling[neuron_j] = self.in_ephaptic_radius(neuron_i, neuron_j, EC_radius)
             self.network_dict[neuron_i].connections = connections
             self.network_dict[neuron_i].ephaptic_coupling = ephaptic_coupling
@@ -175,12 +175,13 @@ class Network:
     def plot_activity(self):
         fig, ax = plt.subplots(1, 2, figsize = (15, 7))
         for i, (xy, N) in enumerate(self.network_dict.items()):
-            v_trace = N.v_trace
-            gsyn_trace = N.gsyn_trace
-            ts = np.arange(len(v_trace))
-            ax[0].plot(ts, v_trace)
-            ax[0].set_ylim(-85, -50)
-            ax[1].plot(ts, gsyn_trace)
+            if i < 10:
+                v_trace = N.v_trace
+                gsyn_trace = N.gsyn_trace
+                ts = np.arange(len(v_trace))
+                ax[0].plot(ts, v_trace)
+                ax[0].set_ylim(-85, -50)
+                ax[1].plot(ts, gsyn_trace)
     
     def plot_N_states(self):
         fig, ax = plt.subplots(1, 2, figsize = (15, 7))
@@ -205,8 +206,8 @@ class Network:
 
 if __name__ == "__main__":
     a = time.time()
-    C = Network(10, dt = 0.1, prob_connection = 1, EC_radius = 2)
-    C.get_MNIST_images(10)
+    C = Network(100, dt = 0.1, prob_connection = 0.1, EC_radius = 2)
+    C.get_MNIST_images(25)
    # C.simulate_with_electrode(220, 1000, delay = 0, release_time=0, random_I=False, )
    # b = time.time()
    # print("######TIME######")
@@ -216,11 +217,12 @@ if __name__ == "__main__":
 
     ##C.show_network(show_EC=True)
     #a = time.time()
-    C.simulate_with_image(num_input_neurons= 10, gain = 8, stim_length = 100, 
-                          release_time = 100, delay_between_imgs = 100)
+    C.simulate_with_image(num_input_neurons= 784, gain = 0.10625, stim_length = 200, 
+                          release_time = 100, delay_between_imgs = 200)
     b = time.time()
     print(b-a)
     C.plot_activity()
+    C.plot_N_states()
     plt.show()
     #C.plot_N_states()
     #C.plot_outputs()

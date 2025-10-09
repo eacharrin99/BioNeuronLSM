@@ -1,13 +1,14 @@
 
 from Output_vectorised import Output_layer
 from Stimulation import Stimulation
+from Inputs_vectorised import Input_image
 import os
 import numpy as np
 import matplotlib.pyplot as plt
 import time
-#from torch.utils.data import Dataset, DataLoader
-#from torchvision import datasets
-#from torchvision.transforms import ToTensor
+from torch.utils.data import Dataset, DataLoader
+from torchvision import datasets
+from torchvision.transforms import ToTensor
 
 """
 TO DO:
@@ -41,7 +42,7 @@ class Network:
         self.E_syn_i = -70# * mV
         self.gsyn = np.ones(self.num_neurons) * 5 #np.random.rand(self.num_neurons) + 4.5 # * nS #this could vary by synapse
         self.Isyn = np.zeros(self.num_neurons)
-        self.tau_syn = 3# * ms
+        self.tau_syn = 3# * ms #seems way too fast
         self.dt = dt# * ms
         self.V = np.random.rand(self.num_neurons)*-20 - 55
         self.APs = np.zeros(self.num_neurons)
@@ -67,7 +68,7 @@ class Network:
 
     def connect_neurons(self, EC_radius):
         mask = (np.random.rand(self.num_neurons, self.num_neurons) < self.prob_connection)
-        self.W_syn = mask * np.ones(mask.shape)#np.random.uniform(0, 2, size = mask.shape)
+        self.W_syn= mask * np.random.uniform(0, 0.4, size = mask.shape)
         np.fill_diagonal(self.W_syn, 0)
         self.calculate_distance()
         
@@ -128,18 +129,53 @@ class Network:
             self.output.update_output()
             self.output.get_output()
             self.t += self.dt
+
+    def simulate_with_image(self, num_input_neurons = 100, gain = 2, stim_length = 1000, initial_delay = 5, 
+                            delay_between_imgs = 0, release_time = 100):
+        
+        self.sim_length = stim_length + initial_delay + release_time
+        images = self.get_MNIST_images(20)
+        self.image_I = Input_image(self, images, [], num_input_neurons, prob_connection= 1,
+                                   gain=gain, 
+                                   stim_length=stim_length, initial_delay=initial_delay,
+                                   delay_between_imgs=delay_between_imgs, release_time=release_time)
+        while self.t < self.image_I.total_stim_time-10:
+            self.image_I.inject_stim()
+            I = self.image_I.I
+            self.make_step(I)
+            self.compute_states()
+            self.image_I.update_input()
+            self.output.update_output()
+            self.output.get_output()
+            self.t += self.dt
+        plt.plot(self.image_I.image_idxs)
+
+    def get_MNIST_images(self, num_images):
+        #import ssl 
+        #ssl._create_default_https_context = ssl._create_unverified_context
+        training_data = datasets.MNIST(
+            root="data",
+            train = True,
+            download =  False, 
+            transform= ToTensor())
+        imgs = [training_data[i][0].numpy().reshape(28, 28) for i in range(num_images)]
+        return imgs
             
 
 
 if __name__ == "__main__":
     a = time.time()
-    C = Network(5, dt = 0.1, prob_connection = 1, EC_radius = 2)
-    C.simulate_with_electrode(intensity=220, stim_length = 1000, delay = 0)
+    C = Network(100, dt = 0.1, prob_connection = 0.1, EC_radius = 2)
+    #C.simulate_with_electrode(intensity=220, stim_length = 1000, delay = 0)
+    #gain = 0.10625
+    C.simulate_with_image(num_input_neurons= 784, gain = 0.5, stim_length = 200, 
+                        release_time = 100, delay_between_imgs = 200)
     b = time.time()
     print("######TIME######")
     print(b-a)
-    v = np.array(C.v_trace)
-    g = np.array(C.g_trace)
+    v = np.array(C.v_trace)[:, 0:10]
+    g = np.array(C.g_trace)[:, 0:10]
+    print(v.shape, g.shape)
     plt.plot(np.arange(len(v)),v)
     plt.ylim(-85, -50)
     #plt.ylim(-100, 0)
