@@ -4,7 +4,7 @@ from torch.utils.data import Dataset, DataLoader
 from torchvision import datasets
 class Input_image:
     def __init__(self, network, images, image_times = [], num_neurons = 100, prob_connection = 0.2,
-                 gain = 4,
+                 add_random_image = True, gain = 4,
                  stim_length = 100, initial_delay = 20, delay_between_imgs = 10, release_time = 100):
         self.network = network
         self.num_neurons = num_neurons
@@ -31,9 +31,12 @@ class Input_image:
         self.release_time = release_time
         random_img = [np.random.rand(self.image_shape[0], self.image_shape[1])]
         if type(images) == list:
-            self.images = random_img + images
+            self.images = images
         else:
-            self.images = [random_img, images]
+            self.images = [images]
+        
+        if add_random_image == True:
+            self.images = random_img + images 
 
         self.img_idx = 0
         self.current_img = self.images[self.img_idx]

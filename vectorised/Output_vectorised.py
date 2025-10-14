@@ -12,6 +12,7 @@ class Output_layer:
         self.y_arr = []
         self.pred_probs =  np.zeros(self.num_neurons)
         self.output = 0
+        self.lmbda = 1e-3 #Ridge Regression lambda)
         self.pred_probs_arr = []
         self.output_arr = []
 
@@ -27,3 +28,5 @@ class Output_layer:
         self.output = np.argmax(self.pred_probs)
         self.pred_probs_arr.append(self.pred_probs)
         self.output_arr.append(self.output)
+
+
