@@ -18,7 +18,8 @@ Right now, the inhibitory neurons can also inhibit each other
 """
 class Network:
     def __init__(self, num_neurons = 100, dt = 0.1 , prob_connection = 0.1, EC_radius = 1,
-                num_output_neurons = 10):
+                num_output_neurons = 10, determined_grid = True, EI_connection_probs = True,
+                connection_dependent_on_distance = False):
         self.num_neurons = num_neurons
         self.prob_connection = prob_connection
         self.EC_radius = EC_radius # ephaptic coupling radius
@@ -29,8 +30,10 @@ class Network:
         self.lmbda = 2 #regulates connection probability
         self.x, self.y, self.z = [], [], []
         self.D = np.zeros((self.num_neurons, self.num_neurons)) #neuronal distance
-        self.create_neurons_cube(determined_grid=True)
-        self.connect_neurons(EC_radius = EC_radius, connection_dependent_on_distance=True)
+        self.create_neurons_cube(determined_grid)
+        self.connect_neurons(EC_radius = EC_radius, 
+                             EI_connection_probs= EI_connection_probs,
+                             connection_dependent_on_distance = connection_dependent_on_distance)
         self.sim_length = 500 # * ms
         self.t = 0 # * ms
         self.tau_out = 30 # * ms
@@ -43,10 +46,10 @@ class Network:
         self.EL = -70.0# * mV
         self.E_syn_e = 0 # * mV
         self.E_syn_i = -70# * mV
-        self.gsyn0 = np.random.rand(self.num_neurons) #np.ones(self.num_neurons) * 5# * nS #this could vary by synapse
-        self.gsyn = self.gsyn0
+        #self.gsyn0 = np.random.rand(self.num_neurons) #np.ones(self.num_neurons) * 5# * nS #this could vary by synapse
+        #self.gsyn = self.gsyn0
         self.Isyn = np.zeros(self.num_neurons)
-        self.tau_syn = np.random.rand(self.num_neurons, self.num_neurons) * 2 + 3 #3 * ms #seems way too fast #
+        self.tau_syn = 5.0#np.random.rand(self.num_neurons, self.num_neurons) * 2 + 3 #3 * ms #seems way too fast #
         self.dt = dt# * ms
         self.V0 = np.random.rand(self.num_neurons)*-20 - 60
         self.V = self.V0
@@ -61,6 +64,7 @@ class Network:
         self.v_trace = []
         self.g_trace = []
         self.states = []
+        self.n_spikes = np.zeros(self.num_neurons)
 
     #SETTING UP THE NETWORK:
     def create_neurons_square(self, determined_grid = True):
@@ -127,25 +131,25 @@ class Network:
             np.fill_diagonal(connection_probs_C, 0)
         
         else:
-            connection_probs_C = np.ones((self.num_neurons, self.num_neurons)) * 0.1
+            connection_probs_C = np.ones((self.num_neurons, self.num_neurons)) * self.prob_connection
             np.fill_diagonal(connection_probs_C, 0)
+
         if connection_dependent_on_distance:
-            connection_probs_C = connection_probs_C * np.exp(-(self.D/self.lmbda)**2)
-                    
+            connection_probs_C = connection_probs_C * np.exp(-(self.D/self.lmbda)**2)          
         mask = (np.random.rand(self.num_neurons, self.num_neurons) < connection_probs_C)
-        print(np.sum(mask), mask.size, np.sum(mask)/mask.size)
         #self.Wsyn= mask * np.random.uniform(0, 0.4, size = mask.shape)
         Wsyn = mask * self.EI_neurons
-        gsyn = mask * self.EI_neurons
         Wsyn[Wsyn < 0] = np.random.random(Wsyn[Wsyn < 0].shape) * -0.2
         Wsyn[Wsyn > 0] = np.random.random(Wsyn[Wsyn > 0].shape) * 0.4
-        gsyn[gsyn < 0] = np.random.random(gsyn[gsyn < 0].shape) * -10
-        gsyn[gsyn > 0] = np.random.random(gsyn[gsyn > 0].shape) * 3
+        #gsyn = mask * self.EI_neurons
+        #gsyn[gsyn < 0] = np.random.random(gsyn[gsyn < 0].shape) * -5
+        #gsyn[gsyn > 0] = np.random.random(gsyn[gsyn > 0].shape) * 3
+        gsyn = np.zeros((self.num_neurons, self.num_neurons))
         self.Wsyn = Wsyn
         self.gsyn0 = gsyn
-        self.gsyn = self.gsyn0
         np.fill_diagonal(self.Wsyn, 0)
-        np.fill_diagonal(self.gsyn, 0)
+        np.fill_diagonal(self.gsyn0, 0)
+        self.gsyn = self.gsyn0.copy()
 
         
     def calculate_distance(self):
@@ -161,7 +165,6 @@ class Network:
             diffs += (np.tile(zs, (self.num_neurons, 1)) - zs.reshape(1, -1))**2
 
         self.D = np.sqrt(diffs)
-        print(xs.shape, ys.shape, zs.shape)
         self.EC = (self.D < self.EC_radius)
     
     #SIMULATION FUNCTIONS:
@@ -172,8 +175,10 @@ class Network:
     def reset_V(self):
         self.N_fired = np.where(self.V > self.vTh)
         self.V[self.N_fired] = self.v_reset
+        self.n_spikes[self.N_fired] += 1
         if self.N_fired[0].size > 0:
             print(self.N_fired[0].size)
+            pass
             
     
     def compute_synaptic_input(self):
@@ -181,7 +186,7 @@ class Network:
         APs = np.zeros(self.num_neurons)
         APs[self.N_fired] = 1
         self.gsyn = self.gsyn + self.Wsyn * APs #self.Wsyn @ APs
-        self.Isyn = np.sum(self.gsyn * (self.E_syn_e - self.V), axis = 1)
+        self.Isyn = np.sum(self.gsyn * (self.E_syn_e - self.V)[:,np.newaxis], axis = 1)
 
     def compute_states(self):
         self.X = self.X * np.exp(-self.dt/self.tau_out)
@@ -207,8 +212,6 @@ class Network:
         self.sim_I = [Stimulation(intensity = intensity, 
                                   length = stim_length, delay = delay, release_time = release_time, 
                                   dt = self.dt) for i in range(self.num_neurons)]
-        for i in range(self.num_neurons):
-            self.V[i] = -80 + 5*i
         self.count = 0
         while self.t < self.sim_length:
             self.count += 1
@@ -219,6 +222,7 @@ class Network:
             self.output.update_output()
             self.output.get_output()
             self.t += self.dt
+        self.Hz = self.n_spikes/(stim_length/1000)
 
     def simulate_with_image(self, num_input_neurons = 100, num_images = 10, gain = 2, stim_length = 1000, initial_delay = 5, 
                             input_prob_connection = 0.5, delay_between_imgs = 0, release_time = 100):
@@ -229,7 +233,7 @@ class Network:
                                    gain=gain, add_random_image= False,
                                    stim_length=stim_length, initial_delay=initial_delay,
                                    delay_between_imgs=delay_between_imgs, release_time=release_time)
-        while self.t < self.sim_length + initial_delay -1:
+        while self.t < self.sim_length - 1:
             self.image_I.inject_stim()
             I = self.image_I.I
             self.make_step(I)
@@ -238,6 +242,7 @@ class Network:
             #self.output.update_output()
             #self.output.get_output()
             self.t += self.dt
+        self.Hz = self.n_spikes/(stim_length/1000)
 
     def train_output_layer(self, stim_length = 100):
         state_traces = []
@@ -305,6 +310,15 @@ class Network:
             #print("compute_states: ", d-c)
             #print("update_inpute: ", e-d)
             self.t += self.dt
+        self.Hz = self.n_spikes/(stim_length/1000)
+
+    def poisson_stim(self, stim_length = 1000): 
+        rate = 10/1000  # spikes per second
+        while self.t < stim_length-1 :
+            spike = rate * self.dt
+            I = (np.random.random(self.num_neurons) < spike).astype(float) * 8000
+            self.make_step(I, save_traces=True)
+            self.t += self.dt
 
     def get_MNIST_images(self, num_images):
         #import ssl 
@@ -321,14 +335,13 @@ class Network:
 
 if __name__ == "__main__":
     a = time.time()
-    C = Network(1000, dt = 0.1, prob_connection = 0.1, EC_radius = 2)
-    #C.train_output_layer(stim_length=100)
-    #C.simulate_with_electrode(intensity=220, stim_length = 100, delay = 0)
-    gain = 0.10625
-    C.simulate_with_image(num_input_neurons = 784, gain = 0.01, stim_length = 100, 
-                      input_prob_connection = 0.01, release_time =  0, initial_delay=20,
-                        delay_between_imgs = 0, num_images=1)
-    v = np.array(C.v_trace)[:, 0:10]
+    C = Network(1, dt = 0.1, prob_connection = 0, EC_radius = 2, 
+                connection_dependent_on_distance=False, EI_connection_probs=False)
+    #C.poisson_stim()
+    C.simulate_with_electrode(200, 1000, 0)
+    print(C.n_spikes)
+    print(C.Hz)
+    v = np.array(C.v_trace)
     plt.plot(np.arange(len(v)),v)
     #plt.ylim(-85, -50)
     ##plt.ylim(-100, 0)
